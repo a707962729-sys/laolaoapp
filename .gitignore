@@ -1,0 +1,54 @@
+# Built application files
+*.apk
+*.aar
+*.ap_
+*.aab
+
+# Build outputs
+build/
+out/
+target/
+*/target/
+*/*/target/
+*.class
+*.jar
+*.dex
+
+# Gradle
+.gradle/
+build/
+*/build/
+*/*/build/
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+local.properties
+*.ipr
+*.iws
+.project
+.classpath
+.settings/
+
+# Keystore files
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+
+# Log files
+*.log
+logs/
+
+# Local configuration
+local.properties
+gradle.properties
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.swp
+*.swo
+*~

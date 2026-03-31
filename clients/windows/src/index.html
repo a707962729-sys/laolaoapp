@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>laolaoapp</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', sans-serif; background: #0f1117; color: #e0e0e0; display: flex; height: 100vh; }
+    #sidebar { width: 240px; background: #1a1d27; padding: 20px; border-right: 1px solid #2a2d3a; overflow-y: auto; }
+    #main { flex: 1; display: flex; flex-direction: column; padding: 24px; overflow: hidden; }
+    h1 { font-size: 1.4rem; color: #7dd3fc; margin-bottom: 16px; }
+    h2 { font-size: 1rem; color: #94a3b8; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.05em; }
+
+    .agent-card { background: #1e2230; border-radius: 8px; padding: 12px; margin-bottom: 8px; border: 1px solid #2a2d3a; }
+    .agent-name { font-weight: 600; color: #e2e8f0; font-size: 0.9rem; }
+    .agent-status { font-size: 0.78rem; color: #4ade80; margin-top: 4px; }
+
+    .input-area { background: #1a1d27; border-radius: 8px; padding: 16px; margin-bottom: 16px; border: 1px solid #2a2d3a; }
+    textarea { width: 100%; background: #0f1117; border: 1px solid #2a2d3a; border-radius: 6px; color: #e0e0e0; padding: 10px; font-size: 0.9rem; resize: vertical; min-height: 80px; font-family: inherit; }
+    select, button { background: #2563eb; color: white; border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-size: 0.85rem; }
+    button:hover { background: #1d4ed8; }
+    button:disabled { background: #374151; cursor: not-allowed; }
+    select { background: #1e2230; border: 1px solid #2a2d3a; margin-right: 8px; }
+    .controls { margin-top: 8px; display: flex; align-items: center; gap: 8px; }
+
+    #results { flex: 1; overflow-y: auto; background: #1a1d27; border-radius: 8px; border: 1px solid #2a2d3a; padding: 16px; }
+    .result-card { background: #0f1117; border: 1px solid #2a2d3a; border-radius: 6px; padding: 12px; margin-bottom: 8px; }
+    .result-card.success { border-left: 3px solid #4ade80; }
+    .result-card.failure { border-left: 3px solid #f87171; }
+    .result-id { font-size: 0.8rem; color: #64748b; }
+    .result-output { font-size: 0.85rem; color: #cbd5e1; margin-top: 4px; white-space: pre-wrap; }
+    .result-error { font-size: 0.8rem; color: #f87171; margin-top: 4px; }
+    #status-bar { padding: 8px 16px; background: #1a1d27; border-top: 1px solid #2a2d3a; font-size: 0.78rem; color: #64748b; }
+  </style>
+</head>
+<body>
+  <div id="sidebar">
+    <h1>🤖 laolaoapp</h1>
+    <h2>Agents</h2>
+    <div id="agents-list"></div>
+  </div>
+  <div id="main">
+    <h2>Task Input</h2>
+    <div class="input-area">
+      <textarea id="task-prompt" placeholder='{"tasks": [{"id": "1", "agent_type": "coding", "prompt": "Write a hello world function", "dependencies": []}]}'></textarea>
+      <div class="controls">
+        <select id="agent-type">
+          <option value="coding">Coding</option>
+          <option value="review">Review</option>
+          <option value="test">Test</option>
+          <option value="devops">DevOps</option>
+        </select>
+        <button id="run-btn" onclick="runTask()">▶ Run Task</button>
+        <button onclick="loadDemo()">📝 Demo</button>
+      </div>
+    </div>
+    <h2>Results</h2>
+    <div id="results"><em style="color:#64748b">Results will appear here...</em></div>
+  </div>
+  <div id="status-bar">🟢 Connected — Rust backend ready</div>
+
+  <script type="module">
+    const { invoke } = window.__TAURI__.core;
+
+    async function refreshAgents() {
+      try {
+        const agents = await invoke('get_agent_status');
+        const list = document.getElementById('agents-list');
+        list.innerHTML = agents.map(a => `
+          <div class="agent-card">
+            <div class="agent-name">${a.agent_type}</div>
+            <div class="agent-status">● ${a.status}</div>
+          </div>
+        `).join('');
+      } catch(e) { console.error(e); }
+    }
+
+    async function runTask() {
+      const prompt = document.getElementById('task-prompt').value;
+      const agentType = document.getElementById('agent-type').value;
+      const btn = document.getElementById('run-btn');
+      btn.disabled = true;
+      try {
+        let tasks;
+        try {
+          const parsed = JSON.parse(prompt);
+          tasks = parsed.tasks || [parsed];
+        } catch {
+          tasks = [{
+            id: Date.now().toString(),
+            agent_type: agentType,
+            prompt: prompt,
+            dependencies: []
+          }];
+        }
+        const results = await invoke('execute_tasks', { tasks });
+        renderResults(results);
+      } catch(e) {
+        renderResults([{ task_id: 'error', success: false, output: '', error: String(e) }]);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function renderResults(results) {
+      const el = document.getElementById('results');
+      if (!results.length) { el.innerHTML = '<em style="color:#64748b">No results</em>'; return; }
+      el.innerHTML = results.map(r => `
+        <div class="result-card ${r.success ? 'success' : 'failure'}">
+          <div class="result-id">Task: ${r.task_id}</div>
+          ${r.output ? `<div class="result-output">${escapeHtml(r.output)}</div>` : ''}
+          ${r.error ? `<div class="result-error">⚠ ${escapeHtml(r.error)}</div>` : ''}
+        </div>
+      `).join('');
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    function loadDemo() {
+      document.getElementById('task-prompt').value = JSON.stringify({
+        tasks: [
+          { id: "1", agent_type: "coding", prompt: "Write a factorial function in Rust", dependencies: [] },
+          { id: "2", agent_type: "test", prompt: "Write tests for factorial", dependencies: ["1"] },
+          { id: "3", agent_type: "review", prompt: "Review the code", dependencies: ["1"] }
+        ]
+      }, null, 2);
+    }
+
+    refreshAgents();
+  </script>
+</body>
+</html>
